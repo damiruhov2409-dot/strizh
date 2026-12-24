@@ -25,6 +25,7 @@ import { roads } from './roads.js';
 import { Grass, Dress, Steam } from './street.js';
 import { Sky, makeRenderer, TIMES } from './sky.js';
 import { UI, $, el, keysView, settingsView } from './ui.js';
+import { share, about } from './presence.js';
 import { snd } from './sound.js';
 import { settings, store } from './save.js';
 
@@ -229,6 +230,6 @@ export async function startGame(save, net, bar) {
     parade?.off(); for (const o of O) if (o) rooms.shutUp(o); for (const k in gltf) warm(renderer, gltf[k]); sky.capture(cam.position); console.debug('warm', Math.round(performance.now() - t0)); last = performance.now(); bar(1, 'Готово');
   }
   snd.start(st.sound, st.music); lock(); if (tale) tale.begin(); else { ui.banner(save.name, net ? 'Мир с друзьями. T: написать' : 'Город твой. Esc: меню, M: карта'); ui.goal(null); }
-  let on = true; renderer.setAnimationLoop(now => { const dt = Math.min(.05, (now - last) / 1000); times.push(now - last); if (times.length > 600) times.shift(); last = now; if (on) advance(dt); });
+  share(about(W, () => F.race, () => paused)); let on = true; renderer.setAnimationLoop(now => { const dt = Math.min(.05, (now - last) / 1000); times.push(now - last); if (times.length > 600) times.shift(); last = now; if (on) advance(dt); });
   window.__game = { Duel, Brawl, Titan, BOSS, loadPerson, Actor, W, hero, crowd, police, city, world, keys, one, C, cam, scene, renderer, THREE, RAPIER, advance, rooms, mayhem, tale, F, times, pause, use, look, stop: v => { on = !v; }, get near() { return near; }, get held() { return held; }, get target() { return target; }, get foe() { return foe; }, press(k) { one[{ jump: 'Space', zip: 'zip', grab: 'KeyF', hit: 'hit', use: 'KeyE' }[k] || k] = true; } }; return W;
 }
