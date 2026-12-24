@@ -1,0 +1,23 @@
+# Новая метка вида v2.0.0 собирает игру для Windows и выкладывает её в «Релизы».
+name: Сборка игры
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run dist
+      - name: Выложить релиз
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME release/Strizh-Setup.exe release/Strizh-portable.zip --title "Стриж $env:GITHUB_REF_NAME" --notes-file .github/release.md
