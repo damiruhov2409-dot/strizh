@@ -10,22 +10,24 @@ const HIP = V(2.9, -.8, 0), SHO = V(7.4, 6.8, -.2), THIGH = 7.6, SHIN = 6.8, UAR
 
 // ---------------------------------------------------------------- the model
 let GEO = null;
-export async function loadTitan(url = './assets/titan.bin') {
-  if (GEO) return GEO; const b = await (await fetch(url)).arrayBuffer(), n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, out = {};
+/** The file of a machine: a head that lists the parts, then their numbers. Big parts are stored smaller (s). */
+export function unpack(b) {
+  const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, out = {};
   for (const k in H) {
-    const h = H[k], g = out[k] = new THREE.BufferGeometry(), q = new Int16Array(b, o + h.pos, h.n * 4), p = new Float32Array(h.n * 3); for (let i = 0; i < h.n; i++) { p[i * 3] = q[i * 4] / 1500; p[i * 3 + 1] = q[i * 4 + 1] / 1500; p[i * 3 + 2] = q[i * 4 + 2] / 1500; }
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + h.nor, h.n * 4), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(b, o + h.col, h.n * 4), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(b, o + h.mat, h.n * 4), 4, true));
+    const h = H[k], s = h.s || 1, g = out[k] = new THREE.BufferGeometry(), q = new Int16Array(b, o + h.pos, h.n * 4), p = new Float32Array(h.n * 3), col = new Uint8Array(b, o + h.col, h.n * 4); for (let i = 0; i < h.n; i++) { p[i * 3] = q[i * 4] / 1500 * s; p[i * 3 + 1] = q[i * 4 + 1] / 1500 * s; p[i * 3 + 2] = q[i * 4 + 2] / 1500 * s; if (s > 1) col[i * 4 + 3] = 135 + col[i * 4 + 3] * .47; }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + h.nor, h.n * 4), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(b, o + h.mat, h.n * 4), 4, true));
     g.setIndex(new THREE.BufferAttribute(h.big ? new Uint32Array(b, o + h.idx, h.k) : new Uint16Array(b, o + h.idx, h.k), 1)); g.boundingBox = new THREE.Box3(V(...h.lo), V(...h.hi)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
   }
-  return GEO = out;
+  return out;
 }
-const T = { uT: { value: 0 }, uLamp: { value: new THREE.Color(0, 0, 0) }, uSoot: { value: 0 }, uFlash: { value: 0 }, uBeac: { value: 0 } };
+export async function loadTitan(url = './assets/titan.bin') { return GEO ||= unpack(await (await fetch(url)).arrayBuffer()); }
+export const T = { uT: { value: 0 }, uLamp: { value: new THREE.Color(0, 0, 0) }, uSoot: { value: 0 }, uFlash: { value: 0 }, uBeac: { value: 0 } };
 const NOISE = 'float h3(vec3 p){ p=fract(p*vec3(.1031,.1130,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); } float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }';
-function skin(core) {
+export function skin(core) {
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1.05 }); m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, T, { uCore: { value: core } }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aCol, aMat; varying vec4 vCol, vMat; varying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vCol=aCol; vMat=aMat; vLoc=position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vCol, vMat; varying vec3 vLoc; uniform vec3 uCore, uLamp; uniform float uT, uSoot, uFlash, uBeac;\n' + NOISE)
-      .replace('#include <color_fragment>', `float kind=floor(vMat.z*255.+.5), ao=vCol.a, chip=0., soot=0.; { vec3 c=vCol.rgb*vCol.rgb; float n1=n3(vLoc*.55), n2=n3(vLoc*3.1+7.), n4=n3(vec3(vLoc.x*4.,vLoc.y*.45,vLoc.z*4.)), pt=(kind>.5&&kind<1.5||kind>5.5)?1.:0.;
+      .replace('#include <color_fragment>', `float kind=floor(vMat.z*255.+.5), ao=vCol.a, chip=0., soot=0.; { vec3 c=vCol.rgb*vCol.rgb; float n1=n3(vLoc*.55), n2=n3(vLoc*3.1+7.), n4=n3(vec3(vLoc.x*4.,vLoc.y*.45,vLoc.z*4.)), pt=kind>6.5?.2:(kind>.5&&kind<1.5||kind>5.5)?1.:0.;
         if(kind>.5&&kind<1.5){ float q=(vLoc.x+vLoc.y+vLoc.z)*.8, s=fract(q), w=fwidth(q); c=mix(c,vec3(.012),smoothstep(.5-w,.5+w,s)*(1.-smoothstep(1.-w,1.,s))); }
         chip=smoothstep(.69,.73,n3(vLoc*6.3)*.6+n2*.42)*pt; c*=.80+.36*n1; c=mix(c,vec3(.10,.07,.048),smoothstep(.55,.86,n4)*.45*pt); c=mix(c,vec3(.19,.175,.16),chip); c=mix(c*vec3(.42,.37,.32),c,smoothstep(.02,.42,ao));
         soot=min(1.,uSoot*smoothstep(.30,.72,n1*.65+n2*.35+uSoot*.30-.08)); c=mix(c,vec3(.012,.011,.010),soot*.93); diffuseColor.rgb=c; }`)
@@ -65,10 +67,10 @@ class Piece {
 }
 
 // ---------------------------------------------------------------- what flies and shines
-const SECTOR = 'uniform float k, a, t, r0, a0, a1; uniform vec3 c; varying vec2 p; void main(){ float d = length( p ), an = atan( p.x, -p.y ), u = ( an - a0 ) / ( a1 - a0 ); if ( d > 1. || d < r0 || u < 0. || u > 1. ) discard; float w = fwidth( d ) + .003, rim = max( smoothstep( .975 - w, .975 + w, d ), 1. - smoothstep( r0 + .02 - w, r0 + .02 + w, d ) ), fill = 1. - smoothstep( k - .01, k + .01, u ), front = fill * smoothstep( k - .10, k, u ), hat = step( .5, fract( u * 11. - t * 1.6 + d * 2. ) ); gl_FragColor = vec4( c * ( 1.1 + rim * .6 + front * .9 ), a * clamp( rim * .95 + fill * ( .20 + .16 * hat ) + front * .45 + .07, 0., 1. ) ); }';
+export const SECTOR = 'uniform float k, a, t, r0, a0, a1; uniform vec3 c; varying vec2 p; void main(){ float d = length( p ), an = atan( p.x, -p.y ), u = ( an - a0 ) / ( a1 - a0 ); if ( d > 1. || d < r0 || u < 0. || u > 1. ) discard; float w = fwidth( d ) + .003, rim = max( smoothstep( .975 - w, .975 + w, d ), 1. - smoothstep( r0 + .02 - w, r0 + .02 + w, d ) ), fill = 1. - smoothstep( k - .01, k + .01, u ), front = fill * smoothstep( k - .10, k, u ), hat = step( .5, fract( u * 11. - t * 1.6 + d * 2. ) ); gl_FragColor = vec4( c * ( 1.1 + rim * .6 + front * .9 ), a * clamp( rim * .95 + fill * ( .20 + .16 * hat ) + front * .45 + .07, 0., 1. ) ); }';
 const VS = 'varying vec2 p; varying vec3 n, e; void main(){ p = uv; vec4 m = modelViewMatrix * vec4( position, 1. ); n = normalMatrix * normal; e = -m.xyz; gl_Position = projectionMatrix * m; }';
-const glowM = (frag, u) => inkOf({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: VS, fragmentShader: frag });
-const RAY = 'uniform vec3 c; uniform float a, t; varying vec2 p; varying vec3 n, e; void main(){ float f = abs( dot( normalize( n ), normalize( e ) ) ), w = .8 + .2 * sin( p.y * 90. - t * 60. ); gl_FragColor = vec4( mix( c, vec3( 1. ), smoothstep( .55, .95, f ) ) * ( 1. + 2. * f * f ) * w, a * smoothstep( .05, .75, f ) ); }';
+export const glowM = (frag, u) => inkOf({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: VS, fragmentShader: frag });
+export const RAY = 'uniform vec3 c; uniform float a, t; varying vec2 p; varying vec3 n, e; void main(){ float f = abs( dot( normalize( n ), normalize( e ) ) ), w = .8 + .2 * sin( p.y * 90. - t * 60. ); gl_FragColor = vec4( mix( c, vec3( 1. ), smoothstep( .55, .95, f ) ) * ( 1. + 2. * f * f ) * w, a * smoothstep( .05, .75, f ) ); }';
 const CONE = 'uniform vec3 c; uniform float a; varying vec2 p; varying vec3 n, e; void main(){ float f = abs( dot( normalize( n ), normalize( e ) ) ); gl_FragColor = vec4( c, a * pow( p.y, 1.8 ) * smoothstep( .0, .75, f ) * .55 ); }';
 
 const PLAN = { knee: [3, 3, 4], sh: [3, 4, 4], heart: [[4, 5, 6], [5, 6, 7], [8, 11, 14]] };
@@ -92,9 +94,9 @@ export class Titan {
   make() {
     const W = this.W, i = W.diff.i; this.parts = []; this.coreC = new THREE.Color(0, 0, 0); this.mat = skin(this.coreC); this.pelvis = this.P('pelvis'); this.torso = this.P('torso'); this.head = this.P('head'); this.mast = this.P('mast'); this.jib = this.P('jib'); this.nodes = []; this.sides = [1, -1].map(e => {
       const o = { e, thigh: this.P('thigh', e), shin: this.P('shin', e), foot: this.P('foot', e), uarm: this.P('uarm', e), farm: this.P('farm', e), hand: this.P(e > 0 ? 'maul' : 'claw'), gate: this.P('gate', e), fp: V(), fy: ANKLE, pitch: 0, fyaw: this.yaw, step: null, down: true, ap: V(e * 9, 8.5, 3), av: V(), ag: V(e * 9, 8.5, 3), ak: 6.5, hang: 0, hg: 0 };
-      for (const kind of ['knee', 'sh']) { const c = new THREE.Color(0, 0, 0), hp = PLAN[kind][i], n = { kind, e, c, hp, max: hp, dead: false, live: false, pos: V(0, -200, 0), r: 1.25, flash: 0, m: this.P('node', e, { mat: skin(c) }), hit: (k, d, who) => this.hitNode(n, k, d, who) }; this.nodes.push(n); o[kind] = n; } return o;
+      for (const kind of ['knee', 'sh']) { const c = new THREE.Color(0, 0, 0), hp = PLAN[kind][i], n = { metal: true, kind, e, c, hp, max: hp, dead: false, live: false, pos: V(0, -200, 0), r: 1.25, flash: 0, m: this.P('node', e, { mat: skin(c) }), hit: (k, d, who) => this.hitNode(n, k, d, who) }; this.nodes.push(n); o[kind] = n; } return o;
     });
-    this.core = { pos: V(0, -200, 0), r: 1.7, dead: false, hp: 0, hit: (k, d, who) => this.hitCore(k, d, who) };
+    this.core = { metal: true, pos: V(0, -200, 0), r: 1.7, dead: false, hp: 0, hit: (k, d, who) => this.hitCore(k, d, who) };
     this.g = { hip: 9.5, lean: .72, roll: 0, twist: 0, hy: 0, hp: .5, jib: .6, gate: 0 }; this.c = { ...this.g }; this.cv = {}; for (const k in this.g) this.cv[k] = 0; this.SP = { hip: [5.5, .9], lean: [5.5, .8], roll: [5.5, .7], twist: [6, .9], hy: [6, .9], hp: [6, .9], jib: [1.7, .6], gate: [9, .75] };
     this.shift = V(); this.mode = 'kneel'; for (const o of this.sides) { const q = this.kneelAt(o); o.fp.copy(q.p); o.fy = q.y; o.pitch = q.a; o.fyaw = this.yaw; o.ap.set(o.e * 8.6, 4.9, 8.8); o.ag.copy(o.ap); o.hang = o.hg = 1; }
     if (this.stage > 2) { for (const o of this.sides) { o.gate.gone = true; if (o.e > 0) for (const p of [o.uarm, o.farm, o.hand, o.sh.m]) p.gone = true; } } this.gear(); this.lamp(0); this.solve(0); for (const p of this.parts) { p.before(); p.after(); p.body?.setTranslation(p.p, true); p.body?.setRotation(p.q, true); p.draw(1); if (p.gone) this.lose(p); }

@@ -10,7 +10,7 @@ export function clearView(W, c) { const d = c.p.clone().sub(c.l), l = d.length()
 /** A close-up: c = {p, l, fov}, a is filmed, f is where he looks, s is the side the camera stands on, t seconds since the cut. */
 export function closeup(W, c, a, f, s, t, far = 1.7) { const h = a.bones.head.getWorldPosition(V()).add(V(0, .07, 0)), k = Math.min(1, t * .12); c.p.copy(h).addScaledVector(f, far - k * .25).addScaledVector(s, .55).add(V(0, .03, 0)); c.l.copy(h).addScaledVector(s, -.16).add(V(0, -.09, 0)); c.fov = 33; clearView(W, c); }
 
-const BODY = { M: 'mira', S: 'sam', A: 'ada', J: 'soykaface', K: 'crane' }, MOOD = { M: { smile: .35 }, S: { smile: .25 }, A: { smile: .3 }, J: { smile: .12 }, K: { angry: .3 } }, DIR = { base: V(0, 0, 1), clock: V(1), studio: V(-1), tower: V(0, 0, 1), garden: V(-1), pier: V(0, 0, -1), fun: V(0, 0, 1), beach: V(0, 0, 1), statue: V(0, 0, 1) }, ROW = [[0], [-.34, .34], [-.56, 0, .56]], TINT = { S: { hair: new THREE.Color('#b3afa8') } };
+const BODY = { M: 'mira', S: 'sam', A: 'ada', J: 'soykaface', K: 'crane', B: 'kuvalda', Z: 'volt', T: 'bastion', P: 'pomeha' }, SIZE = { B: 1.2, Z: 1.05, T: 1.12 }, MOOD = { M: { smile: .35 }, S: { smile: .25 }, A: { smile: .3 }, J: { smile: .12 }, K: { angry: .3 } }, DIR = { base: V(0, 0, 1), clock: V(1), studio: V(-1), tower: V(0, 0, 1), garden: V(-1), pier: V(0, 0, -1), fun: V(0, 0, 1), beach: V(0, 0, 1), statue: V(0, 0, 1), station: V(0, 0, 1), hospital: V(0, 0, 1), docks: V(0, 0, 1) }, ROW = [[0], [-.34, .34], [-.56, 0, .56], [-.78, -.27, .27, .78], [-1, -.5, 0, .5, 1]], TINT = { S: { hair: new THREE.Color('#b3afa8') } };
 /** What they say when nothing happens. */
 const CHAT = {
   M: ['Стриж, на линии. Точнее, на крыше.', 'Семнадцать звонков за утро. Один просил передать кота.', 'Кофе? Он ужасный, зато его много.', 'Видела сверху, как ты приземлился. Восемь из десяти.', 'Если увидишь рыжего кота с адресом на ошейнике, это наш заказ.'],
@@ -23,7 +23,7 @@ const CHAT = {
 export class Cast {
   constructor(W) { this.W = W; this.list = []; this.scene = null; this.t = 0; this.run = 0; }
   async add(k, at, i, n, extra = {}) {
-    const W = this.W, g = await W.load(BODY[k]), p = extra.p || W.city.places[at], d = extra.d || DIR[at], q = extra.p ? p.clone() : V(p.x, p.y, p.z).addScaledVector(d.clone().applyAxisAngle(UP, ROW[n - 1][i]), 2.3), a = new Actor(g, W.scene); dress(a.model, g.person.T, TINT[k]); a.detail(1); a.root.visible = false; a.play('idle', 0); a.mixer.update(Math.random() * 3);
+    const W = this.W, g = await W.load(BODY[k]), p = extra.p || W.city.places[at], d = extra.d || DIR[at], q = extra.p ? p.clone() : V(p.x, p.y, p.z).addScaledVector(d.clone().applyAxisAngle(UP, ROW[n - 1][i]), 2.3), a = new Actor(g, W.scene); dress(a.model, g.person.T, TINT[k]); if (SIZE[k]) a.grow(SIZE[k]); a.detail(1); a.root.visible = false; a.play('idle', 0); a.mixer.update(Math.random() * 3);
     const o = { k, at, a, p: q, r: .5, home: V(p.x, p.y, p.z), yaw: extra.p ? Math.atan2(d.x, d.z) : Math.atan2(p.x - q.x, p.z - q.z), on: false, wave: 0, met: false, ...extra }; a.root.position.copy(q); a.root.rotation.y = o.yaw; W.compile(a.root); return o;
   }
   /** Everybody who is needed in this mission goes to his place. */
@@ -34,7 +34,7 @@ export class Cast {
   /** The free city: everyone at home, Crane behind bars. */
   async live() { const C = this.W.city.prison?.cells?.[7]; for (const [k, at] of [['M', 'base'], ['S', 'clock'], ['A', 'studio'], ['J', 'garden']]) { const p = this.W.city.places[at], d = DIR[at], r = p.roof?.f, q = r ? V(p.roof.x + r.x - r.w * .72, p.y, p.roof.z + r.z + r.d * .7) : V(p.x, p.y, p.z).addScaledVector(d, 2.3); this.list.push(await this.add(k, at, 0, 1, { p: q, d: d.clone().negate(), m: [0], free: true })); } if (C) this.list.push(await this.add('K', 'prison', 0, 1, { p: C.clone().add(V(-.5, 0, 1.15 * (Math.sign(this.W.city.prison.pos.z - C.z) || 1))), d: V(0, 0, Math.sign(this.W.city.prison.pos.z - C.z) || 1), m: [0], free: true })); }
   /** Is he there at step s: a talk is still ahead and no fight with a boss before it. */
-  due(o, s) { if (o.free) return this.W.duel?.D.at !== o.at || this.W.duel.state === 'wait' || this.W.duel.state === 'load'; for (const m of o.m) if (m >= s && !this.steps.slice(s, m).some(S => S.k === 'duel' || S.k === 'titan')) return true; return false; }
+  due(o, s) { if (o.free) return this.W.duel?.D.at !== o.at || this.W.duel.state === 'wait' || this.W.duel.state === 'load'; for (const m of o.m) if (m >= s && !this.steps.slice(s, m).some(S => S.k === 'duel' || S.k === 'titan' || S.k === 'giant')) return true; return false; }
   near() { const h = this.W.hero.pos; return this.scene ? null : this.list.find(o => o.free && o.a.root.visible && Math.hypot(o.p.x - h.x, o.p.z - h.z) < 2.6 && Math.abs(o.p.y + .9 - h.y) < 1.6); }
   chat(o) { const L = CHAT[o.k], i = o.said = ((o.said ?? Math.floor(Math.random() * L.length)) + 1) % L.length; this.W.ui.talk([[this.names[o.k][0], this.names[o.k][1], L[i]]]); o.talk = 1; }
   /** Film the talk. Returns false while somebody is still on the way. */

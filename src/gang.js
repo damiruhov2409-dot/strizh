@@ -3,20 +3,22 @@ import * as THREE from 'three';
 import { Boss, STEP } from './boss.js';
 import { Actor } from './actor.js';
 import { Thread } from './thread.js';
-import { dress } from './people.js';
+import { dress, dressHero } from './people.js';
 import { prepare } from './hero.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1), R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), pick = L => L[(Math.random() * L.length) | 0], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // ---- moves borrowed from another figure: the same bones, only the hips are higher or lower
 const base = n => n.replace(/^\d+_/, ''), tall = g => { let h = 1; g.scene.traverse(o => { if (o.isBone && o.name === 'hips') h = o.position.length() || 1; }); return h; };
-function lend(to, from, test) { const k = tall(to) / tall(from); return from.animations.filter(a => test(base(a.name))).map(a => { const c = a.clone(); for (const t of c.tracks) if (t.name.endsWith('.position')) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; return c; }); }
+export function lend(to, from, test) { const k = tall(to) / tall(from); return from.animations.filter(a => test(base(a.name))).map(a => { const c = a.clone(); for (const t of c.tracks) if (t.name.endsWith('.position')) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; return c; }); }
 const FIGHT = /^(stance|punch|hook|hurt|dizzy|run|guard)$/, AIR = /^(leap|release|shoot|swing|swing_b|swing_f|flip|zip|landing|glide|15_lookout|victory)$/, MEN = ['oleg', 'dwayne', 'timur', 'marcus', 'paolo', 'kevin'], TOPS = ['#ef7d2a', '#d96a24', '#f08c3c', '#c9601f', '#e58331'];
 const fighter = (W, id) => { const k = 'gang_' + id; if (!W.gltf[k]) { const g = W.gltf[id]; W.gltf[k] = { scene: g.scene, person: g.person, animations: [...g.animations.filter(a => !FIGHT.test(base(a.name))), ...lend(g, W.gltf.inmate, n => FIGHT.test(n))] }; } return k; };
 
+// a shell of «Ноль»: a smooth figure with a light instead of a face
+let SHELL = null; const shell = () => SHELL ||= { m: new THREE.MeshStandardMaterial({ color: '#e6e8ee', roughness: .24, metalness: .5 }), b: new THREE.MeshStandardMaterial({ color: '#2b2a33', roughness: .3, metalness: .75 }), g: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, .9, 4) }), v: new THREE.TorusGeometry(.088, .017, 8, 22, Math.PI * .92).rotateX(-Math.PI / 2).rotateY(Math.PI * 1.04), d: new THREE.CylinderGeometry(.05, .05, .02, 20).rotateX(Math.PI / 2) };
 class Thug extends Boss {
   constructor(W, gang, i, n, big) {
     const id = MEN[(i + gang.salt) % MEN.length], c = h => new THREE.Color(h); super(W, fighter(W, id), { name: big ? 'Вышибала' : 'Громила', hp: big ? [3.4, 4.4, 5.6] : [1.7, 2.3, 3.1], r: .5, up: .9, rad: .33, speed: big ? 2.3 : 2.7, grip: 10, glow: 0, color: '#ff9a3c', lines: [], tint: { top: c(pick(TOPS)), bot: c('#4a4d55'), tone: c('#ffffff'), hair: c('#8d8780') } }, gang.F);
-    this.gang = gang; this.big = big; this.i = i; this.n = n; this.tired = R(.4, 1.6); if (big) this.a.model.scale.setScalar(1.1); this.go = R() < .5 ? 1 : -1;
+    this.gang = gang; this.big = big; this.i = i; this.n = n; this.tired = R(.4, 1.6); if (big) this.a.model.scale.setScalar(1.1); this.go = R() < .5 ? 1 : -1; if (gang.kind === 'shell') { const s = shell(); this.metal = true; this.name = 'Оболочка'; this.max = this.hp *= .92; this.a.model.traverse(o => { if (!o.isMesh) return; if (/^Hair/.test(o.name)) o.visible = false; else o.material = big ? s.b : s.m; o.castShadow = true; }); this.fix('head', 0, 1.655, .015, new THREE.Mesh(s.v, s.g)); this.fix('chest', 0, 1.33, .15, new THREE.Mesh(s.d, s.g)); }
   }
   *brain() {
     const G = this.gang, H = this.H; if (this.tired <= 0 && G.now.size < G.slots && H.hp > 0) { G.now.add(this); try { yield* this.attack(); } finally { G.now.delete(this); this.tired = R(1.1, 2.6) * this.pause; } return; }
@@ -33,17 +35,17 @@ class Thug extends Boss {
   }
   hit(n, dir) {
     if (this.over || this.hold) return; const W = this.W, at = this.pos.clone().addScaledVector(dir, -.4).setY(clamp(this.H.pos.y + .3, this.pos.y - .3, this.pos.y + .75)); this.hp = Math.max(0, this.hp - n); this.flash = 1; this.pain = .8; this.a.jolt(dir, .8 + n * .6); this.fx.spark(at, 8, { v: 6, s: .1, dir: dir.clone().negate() }); this.fx.puff(at, 2, { s: [.15, .6], v: 1.5, a: .28, life: [.2, .45] }); W.C.shake = Math.max(W.C.shake, .07 + n * .05);
-    if (this.hp <= 0) { this.fall(dir, n); return; } this.calm(); this.run = this.reel(dir, n);
+    if (this.metal) { this.fx.spark(at, 14, { v: 8, s: .13, color: '#d9b8ff' }); this.snd('clang'); } if (this.hp <= 0) { if (this.metal) { this.fx.flash(this.pos, '#c9a0ff', 500, .15); this.fx.spark(this.pos, 30, { v: 9, s: .16, color: '#d9b8ff' }); } this.fall(dir, n); return; } this.calm(); this.run = this.reel(dir, n);
   }
   *reel(dir, n) { this.tired = Math.max(this.tired, .5); this.shot('hurt', this.big && n < .8 ? 1.9 : 1.2); this.v.addScaledVector(dir, this.big ? 2.5 : 4.5); yield* this.wait(this.big && n < .8 ? .25 : .62); this.clip = null; }
-  fall(dir, n = 1) { this.calm(); this.over = STEP; this.stun = 0; this.snd('hit'); this.a.root.updateMatrixWorld(true); this.a.ragdoll(this.W.world, dir.clone().setY(0).normalize().multiplyScalar(4 + n * 2.4).add(V(0, 3.4 + n, 0)), 4); this.col.setEnabled(false); this.W.C.slow = this.gang.left ? .13 : 1; }
+  fall(dir, n = 1) { if (!this.metal) this.W.money?.drop(this.pos.clone(), R(14, 60)); this.calm(); this.over = STEP; this.stun = 0; this.snd('hit'); this.a.root.updateMatrixWorld(true); this.a.ragdoll(this.W.world, dir.clone().setY(0).normalize().multiplyScalar(4 + n * 2.4).add(V(0, 3.4 + n, 0)), 4); this.col.setEnabled(false); this.W.C.slow = this.gang.left ? .13 : 1; }
 }
 
 /** A street fight. o: { at, n, big, say, win(), lose(why) } — the same face to the game as a duel. */
 export class Brawl {
   constructor(W, o) {
-    const r = W.city.places[o.at].roof, f = r.f; this.W = W; this.o = o; this.D = { at: o.at, name: 'Банда' }; this.F = { x: r.x + f.x, y: r.y, z: r.z + f.z, w: f.w, d: f.d }; this.t = 0; this.time = 0; this.away = 0; this.fell = 0; this.now = new Set(); this.slots = [1, 1, 2][W.diff.i]; this.way = R() < .5 ? 1 : -1; this.salt = (o.salt || 0) + o.at.length; this.stone = new THREE.DodecahedronGeometry(.15, 0); this.stoneM = new THREE.MeshStandardMaterial({ color: '#8a7f73', roughness: .9 }); this.state = 'wait';
-    const n = o.n + (o.big || 0), c = this.center; this.all = Array.from({ length: n }, (_, i) => new Thug(W, this, i, n, i >= o.n)); this.all.forEach((b, i) => { const a = i / n * 6.283 + .4, p = b.keep(V(c.x + Math.sin(a) * Math.min(3.4, this.F.w - 1), 0, c.z + Math.cos(a) * Math.min(3.4, this.F.d - 1)), 1); b.put(p); b.yaw = Math.atan2(c.x - p.x, c.z - p.z); b.a.root.position.copy(p); b.a.root.rotation.y = b.yaw; W.compile(b.a.root); });
+    const r = W.city.places[o.at].roof, f = r?.f; this.W = W; this.o = o; this.kind = o.kind; this.mates = []; this.D = { at: o.at, name: o.kind === 'shell' ? 'Оболочки' : 'Банда' }; this.F = o.F ? { ...o.F } : { x: r.x + f.x, y: r.y, z: r.z + f.z, w: f.w, d: f.d }; this.t = 0; this.time = 0; this.away = 0; this.fell = 0; this.now = new Set(); this.slots = [1, 1, 2][W.diff.i]; this.way = R() < .5 ? 1 : -1; this.salt = (o.salt || 0) + o.at.length; this.stone = new THREE.DodecahedronGeometry(.15, 0); this.stoneM = new THREE.MeshStandardMaterial({ color: '#8a7f73', roughness: .9 }); this.state = 'wait';
+    const n = o.n + (o.big || 0), c = this.center; this.all = Array.from({ length: n }, (_, i) => new Thug(W, this, i, n, i >= o.n)); this.all.forEach((b, i) => { const a = i / n * 6.283 + .4, p = b.keep(V(c.x + Math.sin(a) * Math.min(3.4, this.F.w - 1), 0, c.z + Math.cos(a) * Math.min(3.4, this.F.d - 1)), 1); b.put(p); b.yaw = Math.atan2(c.x - p.x, c.z - p.z); b.a.root.position.copy(p); b.a.root.rotation.y = b.yaw; W.compile(b.a.root); }); if (o.mates?.length) W.team.mates(o.mates, this.F, () => this.targets).then(L => { if (this.state === 'off') L.forEach(m => m.off()); else { this.mates = L; if (this.state === 'fight') for (const m of L) m.go = true; } });
   }
   get center() { return V(this.F.x, this.F.y, this.F.z); }
   get left() { return this.all.filter(b => !b.dead).length; }
@@ -53,22 +55,22 @@ export class Brawl {
   get hooks() { return []; }
   spots() { const c = this.center; return [c.clone().add(V(0, 0, Math.min(8, this.F.d - 1))), c]; }
   step(dt) {
-    const W = this.W, H = W.hero, F = this.F; this.t += dt; for (const b of this.all) b.step(dt); const d = flat(H.pos, F), y = H.pos.y - F.y;
-    if (this.state === 'wait') { if (d < Math.max(F.w, F.d) + 6 && y > -3 && y < 14 && H.state !== 'rag' && !H.car && H.hp > 0) { this.state = 'fight'; for (const b of this.all) b.hold = false; this.all[0].snd('roar'); if (this.o.say) W.ui.talk(this.o.say, () => {}); } }
+    const W = this.W, H = W.hero, F = this.F; this.t += dt; for (const b of this.all) b.step(dt); for (const m of this.mates) m.step(dt); const d = flat(H.pos, F), y = H.pos.y - F.y;
+    if (this.state === 'wait') { if (d < Math.max(F.w, F.d) + 6 && y > -3 && y < 14 && H.state !== 'rag' && !H.car && H.hp > 0) { this.state = 'fight'; for (const b of this.all) b.hold = false; for (const m of this.mates) m.go = true; if (this.kind !== 'shell') this.all[0].snd('roar'); else W.snd.play('charge'); if (this.o.say) W.ui.talk(this.o.say, () => {}); } }
     else if (this.state === 'fight') {
       this.time += dt; this.away = d > Math.max(F.w, F.d) + 45 || y > 60 || y < -14 ? this.away + dt : 0; if (this.away > 2.5 && !this.warned) { this.warned = true; W.ui.toast('Вернись, драка не закончена!'); } if (this.away > 12) { this.away = 0; this.o.lose?.('Ты улетел слишком далеко.'); return; }
       if (!this.left) { this.state = 'end'; this.t = 0; W.snd.play('win'); }
     } else if (this.state === 'end' && this.t > 1.9) { this.state = 'done'; this.o.win?.(); }
   }
-  render(dt) { for (const b of this.all) b.render(dt); }
-  off() { this.state = 'off'; for (const b of this.all) b.off(); this.all = []; }
+  render(dt) { for (const b of this.all) b.render(dt); for (const m of this.mates) m.render(dt); }
+  off() { this.state = 'off'; for (const b of this.all) b.off(); for (const m of this.mates) m.off(); this.all = []; this.mates = []; }
 }
 
 /** Сойка flies the same rings: a real figure on a real thread, faster when you are fast. */
 export class Rival {
-  constructor(W, pts, time) {
+  constructor(W, pts, time, style) {
     this.W = W; this.t = 0; this.s = 0; this.k = -1; this.q = new THREE.Quaternion(); const h = W.hero.pos, P = [h.clone().add(V(4, 2, 4)), ...pts.map((p, i) => { const a = pts[i - 1] || h, d = V(p.x - a.x, 0, p.z - a.z).normalize(); return p.clone().add(V(-d.z * 3.4, 3.2, d.x * 3.4)); })]; this.P = P; this.D = [0]; for (let i = 1; i < P.length; i++) this.D.push(this.D[i - 1] + P[i].distanceTo(P[i - 1])); this.L = this.D.at(-1); this.v0 = [13, 16.5, 21][W.diff.i]; this.pos = P[0].clone(); this.gone = false;
-    W.load('soyka').then(() => { if (this.gone) return; const g = W.gltf.soyka, h0 = W.gltf.strizh; W.gltf.soyka_air ||= { scene: g.scene, person: g.person, animations: [...g.animations.filter(a => !AIR.test(base(a.name))), ...lend(g, h0, n => AIR.test(n))] }; this.a = new Actor(W.gltf.soyka_air, W.scene); dress(this.a.model, g.person.T); prepare(this.a); this.a.model.position.y = -.88; this.line = new Thread(W.scene, '#7ab8ff'); W.compile(this.a.root); });
+    if (style === 'shade') { this.a = new Actor(W.gltf.strizh, W.scene); dressHero(this.a.model, W.gltf.strizh.hero, 2.0).color.set('#5d5670'); prepare(this.a); this.a.model.position.y = -.88; this.line = new Thread(W.scene, '#b03cff'); W.compile(this.a.root); } else W.load('soyka').then(() => { if (this.gone) return; const g = W.gltf.soyka, h0 = W.gltf.strizh; W.gltf.soyka_air ||= { scene: g.scene, person: g.person, animations: [...g.animations.filter(a => !AIR.test(base(a.name))), ...lend(g, h0, n => AIR.test(n))] }; this.a = new Actor(W.gltf.soyka_air, W.scene); dress(this.a.model, g.person.T); prepare(this.a); this.a.model.position.y = -.88; this.line = new Thread(W.scene, '#7ab8ff'); W.compile(this.a.root); });
   }
   /** How far along the way the hero is: rings passed plus the way to the next one. */
   mine(i) { const h = this.W.hero.pos, n = Math.min(i + 1, this.P.length - 1); return this.D[n] - Math.min(this.D[n] - this.D[n - 1], h.distanceTo(this.P[n])); }

@@ -9,7 +9,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), AB = 'ABCDEFGHJKL
 export const code = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => AB[b % AB.length]).join('');
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const str = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, n), num = (a, n, lim = 2e7) => Array.isArray(a) && a.length === n && a.every(x => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < lim);
-const CLIPS = new Set(['idle', 'walk', 'run', 'crouch', 'swing', 'swing_m', 'zip', 'leap', 'release', 'flip', 'glide', 'landing', 'kick', 'punch', 'punch_m', 'guard', 'victory', 'stand', 'jab', 'cross', 'hook', 'upper', 'kick1', 'kick2', 'kick3', 'flykick', 'airpunch', 'fall', 'roll', 'stance', 'shoot', 'shoot_m', 'swing_b', 'swing_b_m', 'swing_f', 'swing_f_m', 'swim', 'tread', 'drive', 'sit', 'stand2', 'hurt', 'dizzy']);
+const CLIPS = new Set(['idle', 'walk', 'run', 'stride', 'dash', 'crouch', 'swing', 'swing_m', 'zip', 'leap', 'release', 'flip', 'glide', 'landing', 'kick', 'punch', 'punch_m', 'guard', 'victory', 'stand', 'jab', 'cross', 'hook', 'upper', 'kick1', 'kick2', 'kick3', 'flykick', 'airpunch', 'fall', 'roll', 'stance', 'shoot', 'shoot_m', 'swing_b', 'swing_b_m', 'swing_f', 'swing_f_m', 'swim', 'tread', 'drive', 'sit', 'stand2', 'hurt', 'dizzy']);
 const open = id => new Promise((ok, no) => { const p = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 }), t = setTimeout(() => { p.destroy(); no(new Error('timeout')); }, 15000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', e => { clearTimeout(t); no(e); }); });
 
 export class Net {

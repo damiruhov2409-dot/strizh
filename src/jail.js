@@ -58,7 +58,7 @@ export class Jail {
   }
   get out() { return this.all.filter(c => c.on); }
   get loud() { return this.P.riot || this.P.broken > 0; }
-  get lawful() { const s = this.W.save; return s.mode === 'story' && !s.done && !this.W.free; }
+  get lawful() { const s = this.W.save; const t = this.W.story; return s.mode === 'story' && !s.done && !this.W.free && !t?.rest && t?.cur?.k !== 'free'; }
   reset() { for (const c of this.all) if (c.on) c.off(); for (const c of this.all) c.gone = false; this.free = 0; this.day = null; }
   freed() { this.free++; const W = this.W; W.save.stat.freed = (W.save.stat.freed || 0) + 1; if (this.free < 4 || this.free % 4 === 0) W.ui.toast(`Сбежало из «Камня»: ${this.free}`); W.mayhem.crime(3, ''); }
   /** What the E key does here. */

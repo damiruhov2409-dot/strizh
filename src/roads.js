@@ -33,7 +33,7 @@ export function roads(o) {
   };
   T.walkers = () => people;
   return {
-    skid: 0, sound, empty(c) { if (c.owner && !c.parked) exit(c, 'flee'); c.owner = 0; c.off &= ~128; },
+    skid: 0, sound, exit, empty(c) { if (c.owner && !c.parked) exit(c, 'flee'); c.owner = 0; c.off &= ~128; },
     rescue(c) { const m = exit(c, 'thank'); c.getOut = undefined; W.save.stat.saved = (W.save.stat.saved || 0) + 1; ui.toast('Водитель спасён. Отойди подальше, сейчас рванёт!'); snd.play('win'); mayhem.heat = Math.max(0, mayhem.heat - 25); if (c.fire) c.fire = Math.max(c.fire, 12.5); return m; },
     step(dt) {
       tick++; const h = hero.pos, folk = o.folk; let sk = 0; for (const c of T.dyn) if (c.slide) sk = Math.max(sk, c.slide * vol(at(c))); this.skid = sk;
