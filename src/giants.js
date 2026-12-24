@@ -19,11 +19,14 @@ export class Piece {
   }
   to(p, q) { this.p.copy(p); this.q.copy(q); return this; }
   world(l) { return V(l.x, l.y, l.z).multiplyScalar(this.k).applyQuaternion(this.q).add(this.p); }
+  /** How far a point is from this part (0: inside) and the nearest place on it. */
+  gap(w, out) { if (this.name === 'esph') { const d = w.distanceTo(this.p) || 1; (out || V()).copy(w).sub(this.p).multiplyScalar(Math.min(1, 15 / d)).add(this.p); return Math.max(0, d - 15); } const b = this.m.geometry.boundingBox, l = this.near_ ||= V(); l.copy(w).sub(this.p).applyQuaternion(this.qi_ ||= new THREE.Quaternion().copy(this.q).invert()).divideScalar(this.k); const c = (out || V()).copy(l); b.clampPoint(c, c); const d = l.distanceTo(c) * this.k; c.multiplyScalar(this.k).applyQuaternion(this.q).add(this.p); this.qi_ = null; return d; }
   before() { this.p0.copy(this.p); this.q0.copy(this.q); }
   after() { if (this.dyn) { const t = this.body.translation(), r = this.body.rotation(); this.p.set(t.x, t.y, t.z); this.q.set(r.x, r.y, r.z, r.w); } else if (this.body) { this.body.setNextKinematicTranslation(this.p); this.body.setNextKinematicRotation(this.q); } }
   snap() { this.before(); if (this.body) { this.body.setTranslation(this.p, true); this.body.setRotation(this.q, true); } this.draw(1); }
   draw(k) { this.m.position.lerpVectors(this.p0, this.p, k); this.m.quaternion.slerpQuaternions(this.q0, this.q, k); }
-  solid(on) { if (this.on === on || this.dyn) return; this.on = on; for (const c of this.cols) c.setEnabled(on); }
+  /** Solid again only when nobody stands inside it: otherwise he would be thrown away. */
+  solid(on, h) { if (this.on === on || this.dyn || on && h && this.gap(h) < .55) return; this.on = on; for (const c of this.cols) c.setEnabled(on); }
   hide() { this.gone = true; this.m.visible = false; this.solid(false); }
   loose(v, w = 1) {
     if (this.dyn || this.gone) return; const M = this.B.W.world; if (!this.body) { this.body = M.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()); this.cols = [M.createCollider(ball(0, 0, 0, 1), this.body)]; } this.dyn = true; const b = this.body; b.setBodyType(RAPIER.RigidBodyType.Dynamic, true); b.setTranslation(this.p, true); b.setRotation(this.q, true); for (const c of this.cols) { c.setEnabled(true); c.setDensity(40); c.setFriction(.8); c.setRestitution(.1); c.setCollisionGroups(groups(32, 0xffff & ~32)); }
@@ -50,18 +53,26 @@ export class Giant {
   gear() { const cyl = new THREE.CylinderGeometry(1, 1, 1, 26, 1, true).translate(0, .5, 0).rotateX(PI / 2), v = this.rayU = { c: { value: new THREE.Color().setRGB(...this.G.core).multiplyScalar(1.1) }, a: { value: 0 }, t: T.uT }; this.ray = new THREE.Mesh(cyl, glowM(RAY, v)); this.ray.frustumCulled = false; this.ray.renderOrder = 5; this.ray.visible = false; this.root.add(this.ray); this.shellG = new THREE.SphereGeometry(1, 14, 10); this.shellM = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...this.G.core).multiplyScalar(1.6) }); this.rockG = new THREE.DodecahedronGeometry(.62, 0); this.rockM = new THREE.MeshStandardMaterial({ color: '#6d655c', roughness: .95, flatShading: true }); }
   /** A weak point on a part: l where, u which way it looks. */
   node(part, l, u, act, hp = [3, 3, 4], r = 1.7, k = 1) { const c = new THREE.Color(0, 0, 0), h = hp[this.W.diff.i], n = { metal: true, part, l, act, c, hp: h, max: h, dead: false, flash: 0, r, pos: V(0, -300, 0), q: new THREE.Quaternion().setFromUnitVectors(UP, u.clone().normalize()), m: this.P('gnode', { mat: skin(c), k }), hit: (d, v, who) => this.hitNode(n, d, v, who) }; this.nodes.push(n); return n; }
-  pins() { for (const n of this.nodes) { if (n.m.dyn) continue; n.m.to(n.part.world(n.l), n.part.q.clone().multiply(n.q)); n.pos.copy(n.m.p).add(V(0, .8 * n.m.k).applyQuaternion(n.m.q)); } }
+  pins() { for (const n of this.nodes) { if (n.m.dyn) continue; n.m.to(n.part.world(n.l), n.part.q.clone().multiply(n.q)); (n.out ||= V()).set(0, 1, 0).applyQuaternion(n.m.q); n.pos.copy(n.m.p).addScaledVector(n.out, .8 * n.m.k); } }
 
   far(p, s, k = 1) { this.W.snd.play(s, k * clamp(1.3 - flat(p, this.W.hero.pos) / 190, .12, 1)); }
-  hurt(n, dir, push = 0, up) { const W = this.W, H = W.hero; if (H.slipT > 0 && H.hp > 0) { this.grace = Math.max(this.grace, .3); H.saved(); return false; } if (this.grace > 0 || H.hp <= 0 || H.a.rag || H.a.rec || H.state === 'dive' || W.view || this.state !== 'fight') return false; this.grace = .6; H.damage(this.dmg * n, dir.clone().setY(0)); if (push && H.hp > 0) H.tumble(dir.clone().setY(0).normalize().multiplyScalar(push * .8).add(V(0, up ?? 3 + push * .3, 0))); W.C.shake = Math.max(W.C.shake, .25 + n * .1); return true; }
-  wave(p, far, speed, o = {}) { const w = this.W.fx.wave(p, far, speed, o.color || this.G.color, o.h || 1.7, o.from || 1.5); w.dmg = o.dmg ?? 1; w.push = o.push ?? 8; this.waves.push(w); return w; }
+  hurt(n, dir, push = 0, up) { const W = this.W, H = W.hero; if (H.slipT > 0 && H.hp > 0) { this.grace = Math.max(this.grace, .3); H.saved(); return false; } if (this.grace > 0 || H.hp <= 0 || H.a.rag || H.a.rec || H.state === 'dive' || W.view || this.state !== 'fight') return false; this.grace = 1.05; H.damage(this.dmg * n, dir.clone().setY(0)); if (push && H.hp > 0) H.tumble(dir.clone().setY(0).normalize().multiplyScalar(push * .8).add(V(0, up ?? 3 + push * .3, 0))); W.C.shake = Math.max(W.C.shake, .25 + n * .1); return true; }
+  wave(p, far, speed, o = {}) { const w = this.W.fx.wave(p, far, speed, o.color || this.G.color, o.h || 1.7, o.from || 1.5); w.dmg = (o.dmg ?? 1) * .7; w.push = o.push ?? 0; this.waves.push(w); return w; }
+  /** Which part can be reached with a hand from here? */
+  reach(p, r, d) { let b = r, best = null; const c = V(); for (const q of this.parts) { if (q.gone || q.dyn || !q.body) continue; const g = q.gap(p, c); if (g >= b) continue; const x = c.x - p.x, z = c.z - p.z, l = Math.hypot(x, z); if (l > .7 && (x * d.x + z * d.z) / l < .1) continue; b = g; best = { q, p: c.clone() }; } return best; }
+  /** A blow on the armour: more than half of it goes to the nearest weak point. */
+  graze(o, k, d, who) {
+    const W = this.W, L = this.nodes.filter(n => n.act === this.stage && !n.dead); W.fx.spark(o.p, 12, { v: 7, s: .12, color: '#ffd9a0' }); if (!this.told) { this.told = true; W.ui.toast('По железу урон меньше, по светящимся шарам полный!'); }
+    if (this.open) { const b = this.bare; this.bare = true; this.hitCore(b ? k : k * .6, d, who); if (this.open && !this.core.dead) this.bare = b; return; } const n = L.sort((a, b) => a.pos.distanceToSquared(o.p) - b.pos.distanceToSquared(o.p))[0]; if (n) this.hitNode(n, k * .6, d, who);
+  }
+  hint(a, b, s = 2.4) { const u = this.W.ui, id = this.hintId = (this.hintId || 0) + 1; u.style(a, b); this.W.fx.later(s, () => { if (this.hintId === id) u.style(null); }); }
   blow(k, who) { if (who?.fury > 0) { k *= 2; who.fury = 0; this.W.C.slow = Math.max(this.W.C.slow || 0, .3); this.W.snd.play('stomp'); } return k; }
   hitNode(n, k, d, who) {
-    if (n.dead || n.act !== this.stage || this.open || this.state !== 'fight') return; const W = this.W; n.hp -= this.blow(Math.max(.5, k), who); n.flash = 1; T.uFlash.value = .5; W.fx.spark(n.pos, 34, { v: 13, s: .22, color: this.G.color }); W.fx.flash(n.pos, this.G.color, 700, .2); W.snd.play('clang'); W.C.shake = Math.max(W.C.shake, .18); W.C.slow = Math.max(W.C.slow || 0, .05); void d; this.jolt?.(n); if (n.hp > 0) return;
-    n.dead = true; n.hp = 0; n.c.setRGB(0, 0, 0); W.fx.boom(n.pos.clone(), 2.2); W.fx.spark(n.pos, 60, { v: 20, s: .3, life: [.5, 1.3] }); W.fx.wave(n.pos.clone(), 7, 22, this.G.color, .8); W.snd.play('ship'); W.C.slow = .5; W.C.shake = .5; const left = this.nodes.filter(q => q.act === this.stage && !q.dead).length; W.ui.style('Узел разбит', left ? `Осталось: ${left}` : this.G.bare); W.fx.later(2.2, () => W.ui.style(null)); this.lost?.(n); if (!left) { this.open = true; this.core.hp = this.hearts[this.stage - 1]; this.opened(); }
+    if (n.dead || n.act !== this.stage || this.open || this.state !== 'fight') return; const W = this.W; n.hp -= this.blow(Math.max(.3, k), who); n.flash = 1; if (n.hp > 0) this.hint('Узел ' + '●'.repeat(Math.ceil(n.hp)) + '○'.repeat(Math.max(0, n.max - Math.ceil(n.hp))), '', 1.6); T.uFlash.value = .5; W.fx.spark(n.pos, 34, { v: 13, s: .22, color: this.G.color }); W.fx.flash(n.pos, this.G.color, 700, .2); W.snd.play('clang'); W.C.shake = Math.max(W.C.shake, .18); W.C.slow = Math.max(W.C.slow || 0, .05); void d; this.jolt?.(n); if (n.hp > 0) return;
+    n.dead = true; n.hp = 0; n.c.setRGB(0, 0, 0); W.fx.boom(n.pos.clone(), 2.2); W.fx.spark(n.pos, 60, { v: 20, s: .3, life: [.5, 1.3] }); W.fx.wave(n.pos.clone(), 7, 22, this.G.color, .8); W.snd.play('ship'); W.C.slow = .5; W.C.shake = .5; const left = this.nodes.filter(q => q.act === this.stage && !q.dead).length; this.hint('Узел разбит', left ? `Осталось: ${left}` : this.G.bare, 2.4); this.lost?.(n); if (!left) { this.open = true; this.core.hp = this.hearts[this.stage - 1]; this.opened(); }
   }
   hitCore(k, d, who) {
-    if (!this.open || !this.bare || this.core.dead || this.state !== 'fight') return; const W = this.W, p = this.core.pos; this.core.hp -= this.blow(Math.max(.5, k), who); T.uFlash.value = .8; this.coreFlash = 1; W.fx.flash(p, this.G.color, 1400, .22); W.fx.spark(p, 46, { v: 17, s: .26, color: this.G.color }); W.fx.wave(p.clone(), 5, 20, this.G.color, .6); W.snd.play('clang'); W.snd.play('hit'); W.C.shake = Math.max(W.C.shake, .3); W.C.slow = Math.max(W.C.slow || 0, .09); void d; this.jolt?.(null); if (this.core.hp > 0) return;
+    if (!this.open || !this.bare || this.core.dead || this.state !== 'fight') return; const W = this.W, p = this.core.pos; this.core.hp -= this.blow(Math.max(.3, k), who); if (this.core.hp > 0) this.hint('Сердце ' + '●'.repeat(Math.ceil(this.core.hp)) + '○'.repeat(Math.max(0, this.hearts[this.stage - 1] - Math.ceil(this.core.hp))), '', 1.6); T.uFlash.value = .8; this.coreFlash = 1; W.fx.flash(p, this.G.color, 1400, .22); W.fx.spark(p, 46, { v: 17, s: .26, color: this.G.color }); W.fx.wave(p.clone(), 5, 20, this.G.color, .6); W.snd.play('clang'); W.snd.play('hit'); W.C.shake = Math.max(W.C.shake, .3); W.C.slow = Math.max(W.C.slow || 0, .09); void d; this.jolt?.(null); if (this.core.hp > 0) return;
     this.open = this.bare = false; if (this.stage >= this.hearts.length) { this.finish(); return; } this.stage++; this.worn = this.stage - 1; this.core.hp = this.hearts[this.stage - 1]; W.fx.boom(p.clone(), 3); W.C.slow = .8; W.C.shake = .7; W.snd.play('ship'); this.calm(); this.run = this.anger(); if (!this.nodes.some(n => n.act === this.stage)) { this.open = true; }
   }
   /** Its eyes are full of noise: a pause to hit back. */
@@ -74,9 +85,9 @@ export class Giant {
   struck(k = 1) { const L = this.targets, W = this.W; if (!L.length) return null; const t = L.slice().sort((a, b) => a.pos.distanceToSquared(W.hero.pos) - b.pos.distanceToSquared(W.hero.pos))[0]; return { pos: t.pos.clone(), hit: () => t.hit(k, V(0, 0, 1), null) }; }
 
   // ---------------------------------------------------------------- the mind
-  calm() { this.run?.return?.(); this.run = null; for (const m of this.marks) m.off(); this.marks = []; this.ray.visible = false; this.bare = false; this.reset?.(); }
-  mark(m) { this.marks.push(m); return m; }
-  unmark() { for (const m of this.marks) m.off(); this.marks = []; }
+  calm() { this.run?.return?.(); this.run = null; this.unmark(); this.ray.visible = false; this.bare = false; this.reset?.(); }
+  mark(m) { const off = m.off; m.off = (...a) => { this.marks = this.marks.filter(q => q !== m); return off.apply(m, a); }; this.marks.push(m); return m; }
+  unmark() { for (const m of [...this.marks]) m.off(); this.marks = []; }
   *wait(s, each) { for (let t = 0; t < s; t += STEP) { each?.(t / s, t); yield; } }
   /** One of the moves by weight, never the same twice. */
   choose(L) { delete L[this.last]; let sum = 0; for (const k in L) sum += Math.max(0, L[k]); let r = Math.random() * sum, k = Object.keys(L)[0]; for (const n in L) if ((r -= Math.max(0, L[n])) < 0) { k = n; break; } return this.last = k; }
@@ -101,14 +112,14 @@ export class Giant {
       else if (s.k === 'bolt') { const d = s.v.clone().multiplyScalar(dt), hit = H.ray(s.p, s.v.clone().normalize(), s.v.length() * dt); const q = h.clone().sub(s.p), k = clamp(q.dot(d) / d.lengthSq(), 0, 1); if (q.addScaledVector(d, -k).length() < .95 && !s.miss) { if (this.hurt(s.dmg, s.v.clone().setY(0).normalize())) s.dead = true; s.miss = true; } s.p.add(d); if (hit || s.t > 3.5) { s.dead = true; if (hit) { W.fx.spark(hit.p, 14, { color: this.G.color, v: 7, s: .14 }); W.fx.flash(hit.p, this.G.color, 300, .1); } } }
       if (s.dead) { W.scene.remove(s.m); s.disc?.off(); }
     } this.shots = this.shots.filter(s => !s.dead);
-    for (const q of this.fires) { q.t -= dt; if (Math.random() < .22) W.fx.spark(q.p.clone().add(V(R(-.5, .5), .2, R(-.5, .5))), 1, { v: 1.6, s: .55, color: this.G.color, g: -6, life: [.25, .6] }); if (flat(q.p, h) < 1.3 && Math.abs(h.y - .9 - q.p.y) < 1.2 && H.state === 'ground') this.hurt(.45, V(h.x - q.p.x, 0, h.z - q.p.z).normalize()); } this.fires = this.fires.filter(q => q.t > 0);
+    for (const q of this.fires) { q.t -= dt; if (Math.random() < .22) W.fx.spark(q.p.clone().add(V(R(-.5, .5), .2, R(-.5, .5))), 1, { v: 1.6, s: .55, color: this.G.color, g: -6, life: [.25, .6] }); if (flat(q.p, h) < 1 && Math.abs(h.y - .9 - q.p.y) < 1.2 && H.state === 'ground') this.hurt(.25, V(h.x - q.p.x, 0, h.z - q.p.z).normalize()); } this.fires = this.fires.filter(q => q.t > 0);
   }
   mood(k) { const W = this.W, S = W.sky; if (S.name === k) return; this.sky0 ??= S.name; S.set(k, W.city); W.fx.flash(this.mid.clone().add(V(0, 9, 0)), '#ffffff', 5200, .4); W.snd.play('thunder'); }
   calmSky() { if (!this.sky0) return; this.W.sky.set(this.sky0, this.W.city); this.sky0 = null; }
 
   // ---------------------------------------------------------------- one tick
   step(dt) {
-    this.t += dt; if (!this.core || this.state === 'load' || this.state === 'off') return; const W = this.W, H = W.hero; this.clock += dt; this.grace -= dt; this.since = 0; for (const p of this.parts) p.before();
+    this.t += dt; if (!this.core || this.state === 'load' || this.state === 'off') return; const W = this.W, H = W.hero; this.clock += dt; this.grace -= dt; if (H.a.rag || H.a.rec) this.grace = Math.max(this.grace, 1); this.since = 0; for (const p of this.parts) p.before();
     if (this.state === 'wait') { if (H.pos.distanceTo(this.center) < (this.G.near || 60) && H.state !== 'rag' && H.state !== 'dive' && !H.a.rec && !H.car && H.hp > 0) this.meet(); }
     else if (this.state === 'intro') this.intro(dt); else if (this.state === 'fight') this.fight(dt); else if (this.state === 'final') this.final(dt); else if (this.state === 'end') this.ending();
     if (this.state === 'off') return; if (this.run && this.run.next().done) this.run = null; if (!this.broken) { const keep = this.parts.filter(p => p.dyn).map(p => [p, p.p.clone(), p.q.clone()]); this.solve(dt); for (const [p, a, b] of keep) { p.p.copy(a); p.q.copy(b); } } for (const p of this.parts) if (!p.gone) p.after(); this.fly(dt);

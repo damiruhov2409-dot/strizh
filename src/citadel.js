@@ -24,7 +24,7 @@ export class Citadel extends Giant {
   solve(dt) {
     const H = this.W.hero.pos; this.hull.to(this.o0, this.q); this.tower.to(this.w(TOW), this.q); for (const g of this.engs) { if (g.n.dead) g.spin *= .985; g.b.to(this.w(g.l), this.q); g.a = (g.a || 0) + dt * 19 * g.spin; g.f.to(this.w(V(g.l.x, g.l.y + 1.5, g.l.z)), this.q.clone().multiply(Qy(g.a))); }
     for (const g of this.guns) { const o = this.w(V(g.l.x, 2.2, g.l.z)), d = this.loc(H).sub(V(g.l.x, 2.2, g.l.z)); if (this.state === 'fight') { const y = Math.atan2(d.x, d.z), p = clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -1.1, .45); let e = (y - g.yaw) % (2 * PI); if (e > PI) e -= 2 * PI; if (e < -PI) e += 2 * PI; g.yaw += clamp(e, -2.6 * dt, 2.6 * dt); g.pitch += (p - g.pitch) * damp(6, dt); } const q = this.q.clone().multiply(Qy(g.yaw)); g.b.to(this.w(g.l), q); g.c.to(V(0, 0, 1.3).applyQuaternion(q).add(o), q.clone().multiply(Qx(g.pitch))); }
-    for (const g of this.gens) g.b.to(this.w(g.l), this.q); this.pins(); this.core.pos.copy(this.w(V(0, 4.2, -33.6))); this.core.r = 2.6;
+    for (const g of this.gens) g.b.to(this.w(g.l), this.q); this.pins(); this.core.pos.copy(this.w(V(0, 4.2, -33.6))); this.core.r = 2.6; (this.core.out ||= V()).set(0, 0, 1).applyQuaternion(this.q);
     if (this.state === 'fight') for (const g of this.engs) if (!g.n.dead && Math.random() < .12) this.W.fx.spark(this.w(V(g.l.x + R(-3, 3), -6.4, g.l.z + R(-3, 3))), 1, { color: '#c9a0ff', v: 2, s: .7, g: 12, life: [.2, .5] });
   }
   past(n) { const g = this.engs.find(g => g.n === n); if (g) { g.spin = 0; g.f.hide(); } }
@@ -49,14 +49,14 @@ export class Citadel extends Giant {
   *drones() { const W = this.W, n = Math.min(3 + W.diff.i, 5 - W.drones.alive(d => !d.police).length); for (let i = 0; i < n; i++) W.drones.spawn('magpie', this.w(V((i - n / 2) * 6, 9, -28)), { mission: 1 }); this.far(this.o0, 'servo'); yield* this.wait(.8); }
   /** The great ray follows you, then the eye has to cool down. */
   *stare(long) {
-    const W = this.W, H = W.hero, e = () => this.w(V(0, 4.2, -33.6)), p = H.pos.clone(); this.far(e(), 'charge'); yield* this.wait(1.15 * this.k, k => { this.mouth = k * 1.6; p.lerp(H.pos, .12); this.aimline(e(), p, k); if (Math.random() < .5) W.fx.spark(e().add(V(R(-3, 3), R(-3, 3), R(-3, 3))), 1, { color: '#d9b8ff', v: 1, s: .2, g: 0 }); }); this.far(e(), 'beam'); let f = 0;
-    yield* this.wait(2.4 * this.k, () => { const d = H.pos.clone().add(V(0, -.6, 0)).sub(p), l = d.length(); p.addScaledVector(d, Math.min(1, (12.5 + this.stage) * STEP / Math.max(.01, l))); const end = this.shine(e(), p, .8, 1.2, false); if ((f -= STEP) < 0) { f = .16; W.fx.puff(end, 3, { color: '#6d6675', v: 4, s: [.5, 2] }); const l2 = this.loc(end); if (Math.abs(l2.y) < 1 && this.fires.length < 16) this.fires.push({ p: end.clone(), t: 3.2 }); } W.C.shake = Math.max(W.C.shake, .14); });
-    this.ray.visible = false; this.mouth = 0; if (this.open) yield* this.gape(long ? 6.5 : 4.2);
+    const W = this.W, H = W.hero, e = () => this.w(V(0, 4.2, -33.6)), p = H.pos.clone(); this.far(e(), 'charge'); yield* this.wait(1.15 * this.k, k => { this.mouth = k * 1.6; p.lerp(H.pos, k < .6 ? .12 : 0); this.aimline(e(), p, k); if (Math.random() < .5) W.fx.spark(e().add(V(R(-3, 3), R(-3, 3), R(-3, 3))), 1, { color: '#d9b8ff', v: 1, s: .2, g: 0 }); }); this.far(e(), 'beam'); let f = 0;
+    yield* this.wait(2.4 * this.k, () => { const d = H.pos.clone().add(V(0, -.6, 0)).sub(p), l = d.length(); p.addScaledVector(d, Math.min(1, (6.5 + this.stage * .7) * STEP / Math.max(.01, l))); const end = this.shine(e(), p, .75, .9, false); if ((f -= STEP) < 0) { f = .16; W.fx.puff(end, 3, { color: '#6d6675', v: 4, s: [.5, 2] }); const l2 = this.loc(end); if (Math.abs(l2.y) < 1 && this.fires.length < 16) this.fires.push({ p: end.clone(), t: 3.2 }); } W.C.shake = Math.max(W.C.shake, .14); });
+    this.ray.visible = false; this.mouth = 0; if (this.open) yield* this.gape(7.5);
   }
-  *gape(T) { this.bare = true; this.far(this.core.pos, 'vent'); this.W.ui.toast('Глаз перегрелся! Бей!'); yield* this.wait(T * this.k, () => { if (Math.random() < .4) this.W.fx.puff(this.core.pos, 1, { color: '#d9d2e4', v: 2, up: 3, s: [.5, 2] }); }); this.bare = false; }
+  *gape(T) { this.bare = true; this.far(this.core.pos, 'vent'); this.hint('Глаз перегрелся!', 'Беги к башне и бей', 4); yield* this.wait(T, () => { if (Math.random() < .4) this.W.fx.puff(this.core.pos, 1, { color: '#d9d2e4', v: 2, up: 3, s: [.5, 2] }); }); this.bare = false; }
   *mind(weak) {
-    if (weak) { yield* this.wait(.5); yield* this.gape(7); } else yield* this.wait(.8);
-    for (;;) { if (this.down) { yield* this.wait(.5); continue; } const s = this.stage, deck = this.onDeck, few = this.W.drones.alive(d => !d.police).length < 3; const L = { volley: 2.4, rain: deck ? 2.4 : .3, drones: few ? 1 : 0 }; if (s > 1 && deck) { L.sweep = 2.6; L.quake = 1.6; } if (this.open) L.stare = 5; yield* this[this.choose(L)](); yield* this.wait(R(.5, 1) * this.k); }
+    if (weak) { yield* this.wait(.5); yield* this.gape(9); } else yield* this.wait(.8);
+    for (;;) { if (this.down) { yield* this.wait(.5); continue; } const s = this.stage, deck = this.onDeck, few = this.W.drones.alive(d => !d.police).length < 3; const L = { volley: 2.4, rain: deck ? 2.4 : .3, drones: 0 }; void few; if (s > 1 && deck) { L.sweep = 2.6; L.quake = 1.6; } if (this.open) L.stare = 5; yield* this[this.choose(L)](); yield* this.wait(R(.5, 1) * this.k); }
   }
   *rage() { this.far(this.o0, 'giant'); for (let i = 0; i < 4; i++) { this.W.fx.boom(this.w(V(R(-18, 18), 1, R(-26, 48))), 1.8); yield* this.wait(.3); } }
   *show() { for (;;) { this.mouth = .6 + .4 * Math.sin(this.clock * 3); yield; } }

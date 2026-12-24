@@ -56,6 +56,8 @@ class Piece {
   local(w) { const l = w.clone().sub(this.p).applyQuaternion(this.q.clone().invert()); l.x *= this.s; return l; }
   before() { this.p0.copy(this.p); this.q0.copy(this.q); }
   after() { if (this.dyn) { const t = this.body.translation(), r = this.body.rotation(); this.p.set(t.x, t.y, t.z); this.q.set(r.x, r.y, r.z, r.w); } else if (this.body) { this.body.setNextKinematicTranslation(this.p); this.body.setNextKinematicRotation(this.q); } }
+  /** How far a point is from this part and the nearest place on it. */
+  gap(w, out) { const l = this.local(w), c = this.m.geometry.boundingBox.clampPoint(l, V()), d = l.distanceTo(c); out.copy(this.world(V(c.x * this.s, c.y, c.z).divide(V(this.s, 1, 1)))); return d; }
   draw(k) { this.m.position.lerpVectors(this.p0, this.p, k); this.m.quaternion.slerpQuaternions(this.q0, this.q, k); }
   solid(on) { if (this.on === on || this.dyn) return; this.on = on; for (const c of this.cols) c.setEnabled(on); }
   /** It comes off and falls. */
@@ -156,8 +158,11 @@ export class Titan {
   hurt(n, dir, push = 0, up) { const W = this.W, H = W.hero; if (H.slipT > 0 && H.hp > 0) { this.grace = Math.max(this.grace, .3); H.saved(); return false; } if (this.grace > 0 || H.hp <= 0 || H.a.rag || H.a.rec || H.state === 'dive' || W.view || this.state !== 'fight') return false; this.grace = .55; H.damage(this.dmg * n, dir.clone().setY(0)); if (push && H.hp > 0) H.tumble(dir.clone().setY(0).normalize().multiplyScalar(push).add(V(0, up ?? 3 + push * .3, 0))); W.C.shake = Math.max(W.C.shake, .25 + n * .1); return true; }
   wave(p, far, speed, o = {}) { const w = this.W.fx.wave(p, far, speed, o.color || '#ffb070', o.h || 1.9, o.from || 1.5); w.dmg = o.dmg ?? 1; w.push = o.push ?? 9; this.waves.push(w); return w; }
   blow(k, who) { if (who?.fury > 0) { k *= 2; who.fury = 0; this.W.C.slow = Math.max(this.W.C.slow || 0, .3); this.W.snd.play('stomp'); } return k; }
+  /** Which part can be reached with a hand; a blow on the armour gives part of its force to the nearest weak joint. */
+  reach(p, r, d) { let b = r, best = null; const c = V(); for (const q of this.parts || []) { if (q.gone || q.dyn || !q.body) continue; const g = q.gap(p, c); if (g >= b) continue; const x = c.x - p.x, z = c.z - p.z, l = Math.hypot(x, z); if (l > .7 && (x * d.x + z * d.z) / l < .1) continue; b = g; best = { q, p: c.clone() }; } return best; }
+  graze(o, k, d, who) { this.W.fx.spark(o.p, 12, { v: 7, s: .12, color: '#ffd9a0' }); if (!this.told) { this.told = true; this.W.ui.toast('По железу урон меньше, по светящимся местам полный!'); } if (this.open) { this.hitCore(k * .6, d, who); return; } const n = this.nodes.filter(n => n.live && !n.dead).sort((a, b) => a.pos.distanceToSquared(o.p) - b.pos.distanceToSquared(o.p))[0]; if (n) this.hitNode(n, k * .6, d, who); }
   hitNode(n, k, d, who) {
-    if (n.dead || !n.live || this.state !== 'fight') return; const W = this.W; n.hp -= this.blow(Math.max(.5, k), who); n.flash = 1; T.uFlash.value = .5; W.fx.spark(n.pos, 34, { v: 13, s: .22, color: '#ffc27a' }); W.fx.flash(n.pos, '#ffb060', 700, .2); W.fx.puff(n.pos, 5, { color: '#4a4642', s: [.5, 2.2], v: 3 }); W.snd.play('clang'); W.C.shake = Math.max(W.C.shake, .18); W.C.slow = Math.max(W.C.slow || 0, .05); this.cv.roll += n.e * (n.kind === 'sh' ? -.9 : .55); this.cv.lean += .35; this.sting = (this.time - (this.stingT ?? -9) < 3.2 ? this.sting : 0) + 1; this.stingT = this.time; void d;
+    if (n.dead || !n.live || this.state !== 'fight') return; const W = this.W; n.hp -= this.blow(Math.max(.3, k), who); n.flash = 1; T.uFlash.value = .5; W.fx.spark(n.pos, 34, { v: 13, s: .22, color: '#ffc27a' }); W.fx.flash(n.pos, '#ffb060', 700, .2); W.fx.puff(n.pos, 5, { color: '#4a4642', s: [.5, 2.2], v: 3 }); W.snd.play('clang'); W.C.shake = Math.max(W.C.shake, .18); W.C.slow = Math.max(W.C.slow || 0, .05); this.cv.roll += n.e * (n.kind === 'sh' ? -.9 : .55); this.cv.lean += .35; this.sting = (this.time - (this.stingT ?? -9) < 3.2 ? this.sting : 0) + 1; this.stingT = this.time; void d;
     if (n.hp <= 0) { this.burst(n); return; } if (this.sting >= 2 && !this.zap) this.zap = { n, t: 0 };
   }
   burst(n) {
@@ -165,7 +170,7 @@ export class Titan {
     this.calm(); this.run = left ? this.reel(n) : this.collapse();
   }
   hitCore(k, d, who) {
-    if (!this.open || this.core.dead || this.state !== 'fight') return; const W = this.W, p = this.coreAt; this.core.hp -= this.blow(Math.max(.5, k), who); T.uFlash.value = .8; this.coreFlash = 1; W.fx.flash(p, '#ffd0a0', 1400, .22); W.fx.spark(p, 46, { v: 17, s: .26, dir: this.f, color: '#ffd28a' }); W.fx.wave(p.clone(), 5, 20, '#ffb070', .6); W.snd.play('clang'); W.snd.play('hit'); W.C.shake = Math.max(W.C.shake, .3); W.C.slow = Math.max(W.C.slow || 0, .09); this.cv.lean -= .5; if (this.core.hp <= 0) this.next(); void d;
+    if (!this.open || this.core.dead || this.state !== 'fight') return; const W = this.W, p = this.coreAt; this.core.hp -= this.blow(Math.max(.3, k), who); T.uFlash.value = .8; this.coreFlash = 1; W.fx.flash(p, '#ffd0a0', 1400, .22); W.fx.spark(p, 46, { v: 17, s: .26, dir: this.f, color: '#ffd28a' }); W.fx.wave(p.clone(), 5, 20, '#ffb070', .6); W.snd.play('clang'); W.snd.play('hit'); W.C.shake = Math.max(W.C.shake, .3); W.C.slow = Math.max(W.C.slow || 0, .09); this.cv.lean -= .5; if (this.core.hp <= 0) this.next(); void d;
   }
   /** Falls are as dangerous as before again. */
   hard() { if (this.kill) this.W.hero.kill = this.kill; this.kill = 0; }
