@@ -1,6 +1,7 @@
 // Main menu: the courier on a ledge in front of a glowing ring, and everything needed to start a game.
 import { CREDITS } from './credits.js';
 import * as THREE from 'three';
+import { inkOf } from './paint.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Actor, Scarf } from './actor.js';
 import { loadHero } from './people.js';
@@ -21,7 +22,7 @@ export async function startMenu(bar, note) {
   bar(.3, 'Загружаю…'); const st = settings(), r = makeRenderer($('#c'), Math.max(1, st.quality)), s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, .1, 200); r.shadowMap.enabled = true; r.toneMappingExposure = 1.05; s.background = new THREE.Color('#0b2227'); s.fog = new THREE.Fog('#0b2227', 16, 60);
   const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), .04).texture; s.environmentIntensity = .28; const g = await loadHero(); bar(.8, 'Загружаю…');
   // ring of light: amber on one side, teal on the other
-  const ringM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `varying vec2 p; uniform float t; void main(){ float r=length(p), a=atan(p.y,p.x); float w=.035*sin(a*9.+t*1.1)+.025*sin(a*17.-t*1.7); float d=abs(r-2.35-w*.5); vec3 c=mix(vec3(1.,.50,.14),vec3(.10,.85,.78),smoothstep(-1.6,1.6,p.x*.8-p.y*.9)); float core=smoothstep(.075,.02,d), halo=exp(-d*4.2)*.26, rays=pow(max(0.,sin(a*46.+sin(a*7.)*2.+t*.4)),7.)*exp(-abs(r-2.9)*2.4)*.35*step(2.3,r); gl_FragColor=vec4(c*(core*2.1+halo+rays),clamp(core+halo+rays,0.,1.)); }` });
+  const ringM = inkOf({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `varying vec2 p; uniform float t; void main(){ float r=length(p), a=atan(p.y,p.x); float w=.035*sin(a*9.+t*1.1)+.025*sin(a*17.-t*1.7); float d=abs(r-2.35-w*.5); vec3 c=mix(vec3(1.,.50,.14),vec3(.10,.85,.78),smoothstep(-1.6,1.6,p.x*.8-p.y*.9)); float core=smoothstep(.075,.02,d), halo=exp(-d*4.2)*.26, rays=pow(max(0.,sin(a*46.+sin(a*7.)*2.+t*.4)),7.)*exp(-abs(r-2.9)*2.4)*.35*step(2.3,r); gl_FragColor=vec4(c*(core*2.1+halo+rays),clamp(core+halo+rays,0.,1.)); }` });
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), ringM); ring.position.set(0, 1.55, -2.4); s.add(ring);
   // night skyline
   const bm = new THREE.MeshStandardMaterial({ color: '#17383f', roughness: .9 }), wm = new THREE.MeshBasicMaterial({ color: '#ffcf8a' }); const nb = 90, B = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bm, nb), wins = new THREE.InstancedMesh(new THREE.PlaneGeometry(.10, .15), wm, 900), M = new THREE.Matrix4(); let k = 0, seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

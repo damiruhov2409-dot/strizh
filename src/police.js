@@ -36,11 +36,11 @@ export class Cop extends Citizen {
 }
 /** The whole force: how many are on the street depends on how angry the city is. */
 export class Police {
-  constructor(W, n) { this.W = W; this.list = Array.from({ length: n }, (_, i) => new Cop(W, i)); this.wait = 0; const P = W.city.prison.pos; this.posts = [[-4.5, 27, 0], [4.5, 27, 0], [-12, 0, 1.57], [12, 0, -1.57]].map(([x, z, yaw]) => ({ p: V(P.x + x, .2, P.z + z), yaw })); }
+  constructor(W, n) { this.W = W; this.list = Array.from({ length: n }, (_, i) => new Cop(W, i)); this.wait = 0; const c = W.city.prison.guards; this.posts = c.posts.slice(0, Math.round(n * .7)).map(([p, yaw]) => ({ p, yaw })); this.doors = c.doors; }
   get out() { return this.list.filter(c => c.on); }
   update(dt, level) {
-    const W = this.W, H = W.hero, P = W.city.prison.pos, near = Math.hypot(P.x - H.pos.x, P.z - H.pos.z) < 170; this.wait -= dt;
+    const W = this.W, H = W.hero, S = W.city.prison, near = S.live && S.near(H.pos, 40); this.wait -= dt;
     for (const p of this.posts) if (near && (!p.c || !p.c.on || p.c.post !== p)) { if (p.gone > 0) { p.gone -= dt; continue; } const c = this.list.find(c => !c.on); if (c && !level) { p.c = c; c.call(p.p, p); } } else if (!near && p.c?.on && p.c.post === p) { p.c.off(); p.c = null; } else if (p.c?.on && p.c.hp <= 0) p.gone = 40;
-    if (!level || this.wait > 0 || H.state === 'rag') return; const want = [0, 2, 3, 5, 6, 8][level], on = this.list.filter(c => c.on && !c.post && c.hp > 0).length; if (on >= want) return; const c = this.list.find(c => !c.on); if (!c) return; this.wait = 1.6; const b = W.city.nearBlock(H.pos.x, H.pos.z, 26, 62); if (!b) return; c.b = b; const L = Array.from({ length: 10 }, () => c.path(r() * 280)).filter(p => Math.hypot(p.x - H.pos.x, p.z - H.pos.z) > 22), p = L.find(p => { const d = p.clone().sub(W.cam.position); return d.dot(W.cam.getWorldDirection(V())) < 0 || d.length() > 45; }) || L[0]; if (p) c.call(p.setY(.2));
+    if (!level || this.wait > 0 || H.state === 'rag') return; const want = [0, 2, 3, 5, 6, 8][level], on = this.list.filter(c => c.on && !c.post && c.hp > 0).length; if (on >= want) return; const c = this.list.find(c => !c.on); if (!c) return; this.wait = 1.6; if (near && S.near(H.pos, -5)) { const L = this.doors.filter(p => { const d = p.distanceTo(H.pos); return d > 13 && d < 130; }).sort((a, b) => a.distanceTo(H.pos) - b.distanceTo(H.pos)), v = W.cam.getWorldDirection(V()), p = L.find(p => p.clone().sub(W.cam.position).normalize().dot(v) < .5) || L[(r() * Math.min(3, L.length)) | 0]; if (p) c.call(p); return; } const b = W.city.nearBlock(H.pos.x, H.pos.z, 26, 62); if (!b) return; c.b = b; const L = Array.from({ length: 10 }, () => c.path(r() * 280)).filter(p => Math.hypot(p.x - H.pos.x, p.z - H.pos.z) > 22), p = L.find(p => { const d = p.clone().sub(W.cam.position); return d.dot(W.cam.getWorldDirection(V())) < 0 || d.length() > 45; }) || L[0]; if (p) c.call(p.setY(.2));
   }
 }

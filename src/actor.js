@@ -35,6 +35,8 @@ export class Actor {
     this.W0 = {}; const ord = this.order = []; this.model.traverse(o => { if (o.isBone) { ord.push(o); this.W0[o.name] = o.getWorldQuaternion(Q()); } });
     this.moved = []; this.blinkT = 1 + Math.random() * 4; this.blink = 0; this.look = 0; this.lookDir = V(0, 0, 1); this.rag = null; this.rec = null; this.cur = null;
   }
+  /** 1 is a person, 1.2 is somebody you look up to. */
+  grow(k) { this.size = k; this.pivot.scale.setScalar(k); }
   detail(l) { if (!this.far.length) return; this.lod = l; const ok = m => !this.hero || (/^Helmet/.test(m.name) ? !this.bare : /^(Body|Hair)/.test(m.name) ? this.bare : true); for (const m of this.close) m.visible = !l && ok(m); for (const m of this.far) m.visible = !!l && ok(m); }
   /** The hero can take his helmet off. */
   helmet(on) { this.bare = !on; this.detail(this.lod); }
@@ -87,8 +89,8 @@ export class Actor {
   ragdoll(world, vel, spin = 3) {
     if (this.rag) return; this.undo(false); this.root.updateMatrixWorld(true); this.rec = null; const P = {}, list = [], b = this.bones; this.world = world;
     const ax = (n, k) => this.axes[n][k].clone().applyQuaternion(b[n].getWorldQuaternion(Q()));
-    for (const [n, end, r, par, joint, lim, k] of PARTS) {
-      const p0 = b[n].getWorldPosition(V()), qb = b[n].getWorldQuaternion(Q()), p1 = end ? b[end].getWorldPosition(V()) : p0.clone().addScaledVector(V(0, 1, 0).applyQuaternion(qb), .2);
+    for (const [n, end, r0, par, joint, lim, k] of PARTS) { const big = this.size || 1, r = r0 * big;
+      const p0 = b[n].getWorldPosition(V()), qb = b[n].getWorldQuaternion(Q()), p1 = end ? b[end].getWorldPosition(V()) : p0.clone().addScaledVector(V(0, 1, 0).applyQuaternion(qb), .2 * big);
       const d = p1.clone().sub(p0), len = d.length(); d.normalize(); const mid = p0.clone().add(p1).multiplyScalar(.5), rq = Q().setFromUnitVectors(Y, d);
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(mid.x, mid.y, mid.z).setLinearDamping(.08).setAngularDamping(joint === 'hinge' ? 2.2 : 1.7).setCcdEnabled(true));
       world.createCollider(RAPIER.ColliderDesc.capsule(Math.max(len / 2 - r * .5, .02), r).setRotation(rq).setDensity(n === 'hips' || n === 'chest' ? 820 : 950).setFriction(.85).setRestitution(.05).setCollisionGroups(groups(G.RAG, G.WORLD | G.PROP | G.CAR)), body);
@@ -120,7 +122,7 @@ export class Actor {
   }
   get ragPos() { const t = this.rag.P.hips.body.translation(); return t1.set(t.x, t.y, t.z).clone(); }
   sync() {
-    const h = this.rag.P.hips.body.translation(); this.root.position.set(h.x, h.y - .95, h.z); this.root.quaternion.identity(); this.pivot.quaternion.identity(); this.root.updateMatrixWorld(true);
+    const h = this.rag.P.hips.body.translation(); this.root.position.set(h.x, h.y - .95 * (this.size || 1), h.z); this.root.quaternion.identity(); this.pivot.quaternion.identity(); this.root.updateMatrixWorld(true);
     for (const o of this.rag.list) {
       const t = o.body.translation(), a = o.body.rotation(); q1.set(a.x, a.y, a.z, a.w); q3.copy(q1).multiply(o.qOff); o.bone.parent.updateWorldMatrix(true, false);
       if (o.n === 'hips') { t2.copy(o.pOff).applyQuaternion(q1).add(t); o.bone.parent.worldToLocal(t2); o.bone.position.copy(t2); }
